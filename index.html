@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PulseFolio" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b1120" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>PulseFolio — 실시간 미국 주식·코인 통합 포트폴리오</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes flashGreen {
+      0% { background-color: rgba(16, 185, 129, 0.32); }
+      100% { background-color: transparent; }
+    }
+    @keyframes flashRed {
+      0% { background-color: rgba(244, 63, 94, 0.32); }
+      100% { background-color: transparent; }
+    }
+    .tick-up {
+      animation: flashGreen 0.85s ease-out;
+    }
+    .tick-down {
+      animation: flashRed 0.85s ease-out;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot {
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+    /* Custom scrollbar for dark mode */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/20">
+          <i data-lucide="activity" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">PulseFolio</h1>
+            <span id="liveStatusBadge" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+              <span id="liveStatusDot" class="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+              <span id="liveStatusText">코인 24H 실시간</span>
+            </span>
+            <span id="usMarketBadge" class="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+              <span id="usMarketDot" class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+              <span id="usMarketText">미국장 확인중</span>
+            </span>
+            <button id="cloudSyncBadge" type="button" class="hidden items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300 hover:bg-cyan-500/20 transition" title="클라우드 동기화 지금 실행">
+              <i data-lucide="cloud" class="h-3 w-3"></i>
+              <span id="cloudSyncBadgeText">클라우드 동기화</span>
+            </button>
+          </div>
+          <p id="feedSourceSummary" class="text-[11px] text-slate-400">코인: 실시간 API 연결 시도중 · 주식: 시뮬레이션 (Finnhub 키 연동 가능)</p>
+        </div>
+      </div>
+
+      <!-- Toolbar Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Currency Toggle -->
+        <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs font-semibold">
+          <button id="btnCurrUSD" type="button" class="rounded-md bg-indigo-600 px-2.5 py-1.5 text-white transition">USD $</button>
+          <button id="btnCurrKRW" type="button" class="rounded-md px-2.5 py-1.5 text-slate-400 hover:text-white transition">KRW ₩</button>
+        </div>
+
+        <!-- Live Pause / Resume -->
+        <button id="btnToggleLive" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 transition" title="실시간 시세 일시정지/재개">
+          <i id="iconToggleLive" data-lucide="pause" class="h-3.5 w-3.5 text-amber-400"></i>
+          <span id="labelToggleLive" class="hidden sm:inline">일시정지</span>
+        </button>
+
+        <!-- Manual Refresh -->
+        <button id="btnRefreshNow" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 transition" title="시세 즉시 갱신">
+          <i data-lucide="refresh-cw" class="h-3.5 w-3.5 text-cyan-400"></i>
+        </button>
+
+        <!-- Import / Export -->
+        <button id="btnOpenTransfer" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 transition" title="백업 / 가져오기">
+          <i data-lucide="download" class="h-3.5 w-3.5 text-slate-300"></i>
+          <span class="hidden md:inline">백업</span>
+        </button>
+
+        <!-- Settings -->
+        <button id="btnOpenSettings" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 transition" title="API 및 환율 설정">
+          <i data-lucide="settings" class="h-3.5 w-3.5 text-slate-300"></i>
+          <span class="hidden md:inline">API 설정</span>
+        </button>
+
+        <!-- Add Holding CTA -->
+        <button id="btnOpenAdd" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/30 hover:bg-indigo-500 transition">
+          <i data-lucide="plus" class="h-4 w-4"></i>
+          <span>종목 추가</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+    <!-- Top 4 KPI Cards -->
+    <section class="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
+      <!-- Total Value -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">총 평가 자산</span>
+          <span id="lastUpdatedTime" class="text-[11px] text-slate-500 tabular-nums">--:--:--</span>
+        </div>
+        <div id="kpiTotalValue" class="mt-2 whitespace-nowrap text-xl font-bold tracking-tight text-white tabular-nums sm:text-2xl">$0.00</div>
+        <div class="mt-1.5 flex items-center justify-between text-xs text-slate-400">
+          <span>총 매수원금</span>
+          <span id="kpiTotalCost" class="font-medium text-slate-300 tabular-nums">$0.00</span>
+        </div>
+      </div>
+
+      <!-- Total Unrealized P&L -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">총 평가 손익 / 수익률</span>
+          <i data-lucide="trending-up" class="h-4 w-4 text-slate-500"></i>
+        </div>
+        <div id="kpiTotalPnl" class="mt-2 whitespace-nowrap text-xl font-bold tracking-tight tabular-nums sm:text-2xl">$0.00</div>
+        <div class="mt-1.5 flex items-center gap-2">
+          <span id="kpiTotalReturnBadge" class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums">0.00%</span>
+          <span class="text-xs text-slate-500">매수가 대비</span>
+        </div>
+      </div>
+
+      <!-- Today / 24h Change -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">일간(24H) 변동</span>
+          <i data-lucide="zap" class="h-4 w-4 text-amber-400/80"></i>
+        </div>
+        <div id="kpiDayChange" class="mt-2 whitespace-nowrap text-xl font-bold tracking-tight tabular-nums sm:text-2xl">$0.00</div>
+        <div class="mt-1.5 flex items-center gap-2">
+          <span id="kpiDayChangeBadge" class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums">0.00%</span>
+          <span class="text-xs text-slate-500">전일 종가/24H 기준</span>
+        </div>
+      </div>
+
+      <!-- Stocks vs Crypto Split -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">자산군 비중</span>
+          <span id="kpiAssetCount" class="text-xs font-medium text-slate-400">0개 종목</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline justify-between text-sm font-semibold tabular-nums">
+          <span class="text-indigo-400">주식 <span id="kpiStockPct">0%</span></span>
+          <span class="text-amber-400">코인 <span id="kpiCryptoPct">0%</span></span>
+        </div>
+        <div class="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div id="barStockPct" class="bg-indigo-500 transition-all duration-500" style="width: 50%"></div>
+          <div id="barCryptoPct" class="bg-amber-500 transition-all duration-500" style="width: 50%"></div>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
+          <span id="kpiStockVal">$0</span>
+          <span id="kpiCryptoVal">$0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Holdings Table Section -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900/80 shadow-sm">
+      <!-- Filter & Search Bar -->
+      <div class="flex flex-col gap-3 border-b border-slate-800 p-4 md:flex-row md:items-center md:justify-between">
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Asset Type Tabs -->
+          <div class="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1 text-xs font-medium">
+            <button data-filter="all" type="button" class="filter-tab rounded-lg bg-indigo-600 px-3 py-1.5 text-white transition">전체</button>
+            <button data-filter="stock" type="button" class="filter-tab rounded-lg px-3 py-1.5 text-slate-400 hover:text-white transition">미국 주식</button>
+            <button data-filter="crypto" type="button" class="filter-tab rounded-lg px-3 py-1.5 text-slate-400 hover:text-white transition">코인</button>
+          </div>
+
+          <!-- Account Filter -->
+          <select id="accountFilter" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none">
+            <option value="all">전체 계좌</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Search -->
+          <div class="relative flex-1 sm:w-48 sm:flex-none">
+            <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"></i>
+            <input id="searchInput" type="text" placeholder="티커·종목명 검색" class="w-full rounded-xl border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none" />
+          </div>
+
+          <!-- Sort -->
+          <select id="sortSelect" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none">
+            <option value="value_desc">평가금액 높은순</option>
+            <option value="return_desc">수익률 높은순</option>
+            <option value="pnl_desc">손익금액 높은순</option>
+            <option value="day_desc">일간 변동률순</option>
+            <option value="symbol_asc">티커 이름순</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Mobile Holdings Cards (no horizontal scroll on phones) -->
+      <div id="holdingsMobileList" class="divide-y divide-slate-800/70 md:hidden">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Desktop Table -->
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full min-w-[780px] text-left text-sm">
+          <thead>
+            <tr class="border-b border-slate-800/80 bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <th class="px-4 py-3">종목 / 계좌</th>
+              <th class="px-3 py-3 text-right">실시간 현재가</th>
+              <th class="px-3 py-3 text-right">일간(24H)</th>
+              <th class="px-3 py-3 text-right">보유 수량</th>
+              <th class="px-3 py-3 text-right">평단가</th>
+              <th class="px-3 py-3 text-right">평가금액</th>
+              <th class="px-3 py-3 text-right">평가손익 / 수익률</th>
+              <th class="px-3 py-3 text-right">비중</th>
+              <th class="px-4 py-3 text-center">관리</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsTableBody" class="divide-y divide-slate-800/70">
+            <!-- Rendered by JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyHoldingsState" class="hidden py-12 text-center">
+        <p class="text-sm font-medium text-slate-300">조건에 맞는 보유 종목이 없습니다.</p>
+        <p class="mt-1 text-xs text-slate-500">우측 상단의 '종목 추가' 버튼을 눌러 미국 주식이나 코인을 추가해 보세요.</p>
+      </div>
+    </section>
+
+    <!-- Charts Row -->
+    <section class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <!-- Live Equity Line Chart -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:col-span-7">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-white">실시간 총 자산 추이</h2>
+            <p class="text-xs text-slate-400">시세 틱(Tick)마다 총 평가금액 변동을 실시간으로 기록합니다</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="equityDeltaLabel" class="rounded-md bg-slate-800 px-2 py-1 font-medium text-slate-300 tabular-nums">세션 변동: $0.00</span>
+          </div>
+        </div>
+        <div class="relative h-60 w-full">
+          <canvas id="equityChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Allocation Doughnut Chart -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:col-span-5">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white">포트폴리오 비중</h2>
+          <div class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-[11px] font-medium">
+            <button id="btnAllocAsset" type="button" class="rounded-md bg-slate-800 px-2.5 py-1 text-white transition">종목별</button>
+            <button id="btnAllocAccount" type="button" class="rounded-md px-2.5 py-1 text-slate-400 hover:text-white transition">계좌별</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 items-center gap-3 sm:grid-cols-12">
+          <div class="relative h-56 sm:col-span-6">
+            <canvas id="allocationChart"></canvas>
+          </div>
+          <div id="allocationLegend" class="max-h-56 space-y-1.5 overflow-y-auto pr-1 text-xs sm:col-span-6">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="flex flex-wrap items-center justify-between gap-2 pb-6 text-[11px] text-slate-500">
+      <span>* 12/9 01:35 보유 내역 기준으로 초기화되었으며, 코인은 Coinbase 공개 API 자동 조회를 시도하고 실패 시 실시간 틱 시뮬레이션으로 전환됩니다.</span>
+      <span id="fxRateFooter" class="tabular-nums">적용 환율: 1 USD = 1,320.66 KRW</span>
+    </footer>
+  </main>
+
+  <!-- Add / Edit Holding Modal -->
+  <div id="holdingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="modalTitle" class="text-base font-bold text-white">종목 추가</h3>
+        <button id="btnCloseHoldingModal" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <form id="holdingForm" class="mt-4 space-y-3.5">
+        <input id="fieldId" type="hidden" />
+
+        <!-- Asset Type -->
+        <div>
+          <label class="mb-1.5 block text-xs font-medium text-slate-300">자산 유형</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnTypeStock" type="button" class="rounded-xl border border-indigo-500 bg-indigo-500/20 py-2 text-xs font-semibold text-indigo-200 transition">미국 주식 (US Stock)</button>
+            <button id="btnTypeCrypto" type="button" class="rounded-xl border border-slate-700 bg-slate-950 py-2 text-xs font-semibold text-slate-400 hover:text-white transition">암호화폐 (Crypto)</button>
+          </div>
+          <input id="fieldType" type="hidden" value="stock" />
+        </div>
+
+        <!-- Quick Presets -->
+        <div>
+          <span class="mb-1.5 block text-[11px] font-medium text-slate-400">빠른 선택</span>
+          <div id="presetChips" class="flex flex-wrap gap-1.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Ticker & Name -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fieldSymbol" class="mb-1 block text-xs font-medium text-slate-300">티커 (Ticker) *</label>
+            <input id="fieldSymbol" type="text" placeholder="예: NVDA, BTC" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm uppercase text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none" required />
+          </div>
+          <div>
+            <label for="fieldName" class="mb-1 block text-xs font-medium text-slate-300">종목명</label>
+            <input id="fieldName" type="text" placeholder="예: NVIDIA Corp." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Account -->
+        <div>
+          <label for="fieldAccount" class="mb-1 block text-xs font-medium text-slate-300">증권사 / 거래소 계좌</label>
+          <select id="fieldAccount" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none">
+            <option value="주식 계좌">주식 계좌</option>
+            <option value="코인 계좌">코인 계좌</option>
+            <option value="Webull">Webull</option>
+            <option value="Robinhood">Robinhood</option>
+            <option value="SoFi">SoFi</option>
+            <option value="Coinbase">Coinbase</option>
+            <option value="Binance">Binance</option>
+            <option value="기타">기타</option>
+          </select>
+        </div>
+
+        <!-- Quantity & Avg Cost -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fieldQty" class="mb-1 block text-xs font-medium text-slate-300">보유 수량 *</label>
+            <input id="fieldQty" type="number" step="any" min="0" placeholder="예: 10 또는 0.25" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none tabular-nums" required />
+          </div>
+          <div>
+            <label for="fieldAvgCost" class="mb-1 block text-xs font-medium text-slate-300">평균 매수가 (USD) *</label>
+            <input id="fieldAvgCost" type="number" step="any" min="0" placeholder="예: 120.50" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none tabular-nums" required />
+          </div>
+        </div>
+
+        <!-- Current Price -->
+        <div>
+          <label for="fieldCurrentPrice" class="mb-1 block text-xs font-medium text-slate-300">기준 현재가 (USD) *</label>
+          <input id="fieldCurrentPrice" type="number" step="any" min="0" placeholder="자동 입력 또는 직접 입력" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none tabular-nums" required />
+          <p class="mt-1 text-[11px] text-slate-400">저장 후 실시간 API(코인/Finnhub) 또는 틱 엔진으로 자동 변동됩니다.</p>
+        </div>
+
+        <!-- Live Modal Preview -->
+        <div id="modalPreviewBox" class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-xs">
+          <div class="flex justify-between text-slate-400">
+            <span>예상 평가금액</span>
+            <span id="previewVal" class="font-semibold text-white tabular-nums">$0.00</span>
+          </div>
+          <div class="mt-1 flex justify-between text-slate-400">
+            <span>예상 평가손익</span>
+            <span id="previewPnl" class="font-semibold tabular-nums">$0.00 (0.00%)</span>
+          </div>
+        </div>
+
+        <p id="formErrorMsg" class="hidden rounded-lg bg-rose-500/15 px-3 py-2 text-xs text-rose-300"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btnCancelHolding" type="button" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">취소</button>
+          <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">저장하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center overflow-y-auto bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div class="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white">실시간 시세 API · 환율 설정</h3>
+        <button id="btnCloseSettings" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="mt-4 space-y-4">
+        <div>
+          <div class="mb-1 flex items-center justify-between">
+            <label for="inputFinnhubKey" class="block text-xs font-medium text-slate-300">Finnhub API Key (미국 주식 실시간 시세용)</label>
+            <button id="btnTestFinnhub" type="button" class="rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-500/25 transition">연결 테스트</button>
+          </div>
+          <input id="inputFinnhubKey" type="password" placeholder="무료 Finnhub 키 입력 시 실제 미국 주식 시세 조회" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none" />
+          <p id="finnhubTestStatus" class="mt-1.5 hidden rounded-lg px-2.5 py-1.5 text-[11px] font-medium"></p>
+          <p class="mt-1 text-[11px] text-slate-400">키가 없으면 미국 주식은 기준가 기반 시뮬레이션으로 동작합니다. 키는 현재 브라우저에만 저장됩니다.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="inputFxRate" class="mb-1 block text-xs font-medium text-slate-300">USD/KRW 환율 (원)</label>
+            <input id="inputFxRate" type="number" step="any" min="1" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none tabular-nums" />
+          </div>
+          <div>
+            <label for="inputTickSpeed" class="mb-1 block text-xs font-medium text-slate-300">화면 갱신 주기</label>
+            <select id="inputTickSpeed" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none">
+              <option value="1500">1.5초 (빠름)</option>
+              <option value="2500">2.5초 (기본)</option>
+              <option value="5000">5초 (여유)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- GitHub Gist Cloud Auto-Sync -->
+        <div class="space-y-2.5 rounded-xl border border-cyan-500/25 bg-slate-950/80 p-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="cloud" class="h-3.5 w-3.5 text-cyan-400"></i>
+              <span class="text-xs font-semibold text-cyan-200">PC · 아이폰 · 갤럭시 클라우드 자동 동기화</span>
+            </div>
+            <button id="btnSyncGistNow" type="button" class="rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25 transition">지금 동기화</button>
+          </div>
+          <div>
+            <label for="inputGithubToken" class="mb-1 block text-[11px] font-medium text-slate-300">GitHub Personal Access Token (gist 권한)</label>
+            <input id="inputGithubToken" type="password" placeholder="ghp_... 또는 github_pat_..." class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none" />
+          </div>
+          <div>
+            <div class="mb-1 flex items-center justify-between">
+              <label for="inputGistId" class="block text-[11px] font-medium text-slate-300">Gist ID (첫 기기는 비워두면 자동 생성)</label>
+              <button id="btnCopyGistId" type="button" class="text-[11px] font-medium text-cyan-400 hover:text-cyan-300">ID 복사</button>
+            </div>
+            <input id="inputGistId" type="text" placeholder="첫 기기에서 자동 생성된 ID를 다른 기기에 붙여넣기" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none" />
+          </div>
+          <p id="gistSyncStatus" class="hidden rounded-lg px-2.5 py-1.5 text-[11px] font-medium"></p>
+          <p class="text-[10px] leading-relaxed text-slate-400">세 기기에 같은 토큰과 Gist ID를 넣으면, 한 곳에서 종목을 수정할 때 비공개(Secret) Gist에 자동 저장되고 나머지 기기에도 자동 반영됩니다.</p>
+        </div>
+
+        <label class="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+          <div>
+            <p class="text-xs font-medium text-slate-200">장 마감 시 주식 시뮬레이션 허용</p>
+            <p class="text-[11px] text-slate-400">기본값은 꺼짐(정규장 외 시간에는 주식 가격 고정)입니다.</p>
+          </div>
+          <input id="inputAllowOffHoursSim" type="checkbox" class="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600 focus:ring-indigo-500" />
+        </label>
+
+        <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-200">내 포트폴리오 초기화</p>
+              <p class="text-[11px] text-slate-400">저장된 기본 보유 종목(XRP, BTC, BOX, FTDR)으로 되돌립니다.</p>
+            </div>
+            <button id="btnResetSample" type="button" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition">초기화</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btnCancelSettings" type="button" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">닫기</button>
+          <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">설정 적용</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import / Export Modal -->
+  <div id="transferModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white">포트폴리오 백업 / 가져오기</h3>
+        <button id="btnCloseTransfer" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="mt-4 space-y-4">
+        <div class="flex gap-2">
+          <button id="btnCopyJson" type="button" class="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 transition">JSON 복사</button>
+          <button id="btnDownloadCsv" type="button" class="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 transition">CSV 다운로드</button>
+        </div>
+
+        <div>
+          <label for="importJsonArea" class="mb-1 block text-xs font-medium text-slate-300">JSON 데이터 붙여넣기 (가져오기)</label>
+          <textarea id="importJsonArea" rows="5" placeholder='[{"symbol":"NVDA","name":"NVIDIA","type":"stock","account":"Webull","qty":10,"avgCost":120,"price":129.94,"prevClose":128.75}]' class="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200 placeholder-slate-600 focus:border-indigo-500 focus:outline-none"></textarea>
+          <p id="importErrorMsg" class="mt-1 hidden text-xs text-rose-400"></p>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button id="btnCancelTransfer" type="button" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">닫기</button>
+          <button id="btnApplyImport" type="button" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition">JSON 불러오기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <h3 class="text-base font-bold text-white">종목 삭제</h3>
+      <p id="deleteModalMsg" class="mt-2 text-sm text-slate-300">이 종목을 포트폴리오에서 삭제할까요?</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="btnCancelDelete" type="button" class="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition">취소</button>
+        <button id="btnConfirmDelete" type="button" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 transition">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Grounded initial sample data (Dec 8-9, 2026 verified reference prices)
+      const DEFAULT_FX_RATE = 1320.66;
+      const STORAGE_KEY = 'pulsefolio_state_v2';
+
+      const PRESET_CATALOG = {
+        stock: [
+          { symbol: 'BOX', name: 'Box, Inc.', price: 49.85, prevClose: 49.07945 },
+          { symbol: 'FTDR', name: 'Frontdoor, Inc.', price: 94.15, prevClose: 94.21595 },
+          { symbol: 'NVDA', name: 'NVIDIA Corp.', price: 129.94, prevClose: 128.75 },
+          { symbol: 'AAPL', name: 'Apple Inc.', price: 354.05, prevClose: 349.46 },
+          { symbol: 'MSFT', name: 'Microsoft Corp.', price: 472.59, prevClose: 458.57 },
+          { symbol: 'TSLA', name: 'Tesla Inc.', price: 358.06, prevClose: 368.07 }
+        ],
+        crypto: [
+          { symbol: 'XRP', name: 'Ripple (XRP)', price: 0.7980, prevClose: 0.7980 },
+          { symbol: 'BTC', name: 'Bitcoin', price: 48191.50, prevClose: 48191.50 },
+          { symbol: 'ETH', name: 'Ethereum', price: 1410.00, prevClose: 1446.15 },
+          { symbol: 'SOL', name: 'Solana', price: 59.01, prevClose: 60.02 },
+          { symbol: 'DOGE', name: 'Dogecoin', price: 0.05, prevClose: 0.0508 },
+          { symbol: 'LINK', name: 'Chainlink', price: 7.31, prevClose: 7.45 }
+        ]
+      };
+
+      const DEFAULT_HOLDINGS = [
+        { id: 'h-xrp', symbol: 'XRP', name: 'Ripple (XRP)', type: 'crypto', account: '코인 계좌', qty: 3040.28782, avgCost: 1.3023, price: 0.7980, prevClose: 0.7980 },
+        { id: 'h-btc', symbol: 'BTC', name: 'Bitcoin', type: 'crypto', account: '코인 계좌', qty: 0.002223023, avgCost: 44838.47, price: 48191.50, prevClose: 48191.50 },
+        { id: 'h-box', symbol: 'BOX', name: 'Box, Inc.', type: 'stock', account: '주식 계좌', qty: 9, avgCost: 49.95, price: 49.85, prevClose: 49.07945 },
+        { id: 'h-ftdr', symbol: 'FTDR', name: 'Frontdoor, Inc.', type: 'stock', account: '주식 계좌', qty: 5, avgCost: 94.88, price: 94.15, prevClose: 94.21595 }
+      ];
+
+      const CHART_PALETTE = [
+        '#6366f1', '#06b6d4', '#f59e0b', '#10b981', '#ec4899',
+        '#8b5cf6', '#3b82f6', '#f97316', '#14b8a6', '#f43f5e'
+      ];
+
+      // App State
+      let state = {
+        holdings: JSON.parse(JSON.stringify(DEFAULT_HOLDINGS)),
+        currency: 'USD',
+        fxRate: DEFAULT_FX_RATE,
+        finnhubKey: '',
+        githubToken: '',
+        gistId: '',
+        localUpdatedAt: 0,
+        lastCloudSync: '',
+        tickSpeed: 2500,
+        isLive: true,
+        filterType: 'all',
+        filterAccount: 'all',
+        searchQuery: '',
+        sortBy: 'value_desc',
+        allocMode: 'asset', // 'asset' | 'account'
+        cryptoApiLive: false,
+        stockApiLive: false,
+        stockApiError: '',
+        lastStockSync: '',
+        allowOffHoursSim: false,
+        equityHistory: [],
+        sessionStartVal: 0
+      };
+
+      // US Stock Market Hours Check (America/New_York)
+      function getUsMarketStatus() {
+        try {
+          const now = new Date();
+          const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/New_York',
+            weekday: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          }).formatToParts(now);
+          const map = {};
+          parts.forEach(function (p) { map[p.type] = p.value; });
+          const weekday = map.weekday;
+          const hour = parseInt(map.hour, 10) % 24;
+          const minute = parseInt(map.minute, 10);
+          const mins = hour * 60 + minute;
+
+          if (weekday === 'Sat' || weekday === 'Sun') {
+            return { isOpen: false, state: 'closed', label: '미국장 마감 (주말)' };
+          }
+          if (mins >= 570 && mins < 960) {
+            return { isOpen: true, state: 'open', label: '미국 정규장 운영중' };
+          }
+          if (mins >= 240 && mins < 570) {
+            return { isOpen: false, state: 'pre', label: '미국 프리마켓 (정규장 전)' };
+          }
+          if (mins >= 960 && mins < 1200) {
+            return { isOpen: false, state: 'after', label: '미국 애프터마켓 (장 마감)' };
+          }
+          return { isOpen: false, state: 'closed', label: '미국장 마감 · 주식 고정' };
+        } catch (e) {
+          return { isOpen: false, state: 'closed', label: '미국장 마감 · 주식 고정' };
+        }
+      }
+
+      let tickTimer = null;
+      let apiPollTimer = null;
+      let cloudSyncTimer = null;
+      let isCloudSyncing = false;
+      let equityChart = null;
+      let allocationChart = null;
+      let pendingDeleteId = null;
+      let lastTickDirections = {};
+
+      // Safe localStorage helpers
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.holdings) && parsed.holdings.length > 0) {
+            state.holdings = parsed.holdings;
+          }
+          if (parsed.currency === 'USD' || parsed.currency === 'KRW') state.currency = parsed.currency;
+          if (typeof parsed.fxRate === 'number' && parsed.fxRate > 0) state.fxRate = parsed.fxRate;
+          if (typeof parsed.finnhubKey === 'string') state.finnhubKey = parsed.finnhubKey;
+          if (typeof parsed.githubToken === 'string') state.githubToken = parsed.githubToken;
+          if (typeof parsed.gistId === 'string') state.gistId = parsed.gistId;
+          if (typeof parsed.localUpdatedAt === 'number') state.localUpdatedAt = parsed.localUpdatedAt;
+          if (typeof parsed.tickSpeed === 'number' && parsed.tickSpeed >= 1000) state.tickSpeed = parsed.tickSpeed;
+          if (typeof parsed.allowOffHoursSim === 'boolean') state.allowOffHoursSim = parsed.allowOffHoursSim;
+        } catch (e) {
+          // Ignore storage errors in restricted environments
+        }
+      }
+
+      function saveState(markDataChanged) {
+        if (markDataChanged) {
+          state.localUpdatedAt = Date.now();
+        }
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            holdings: state.holdings,
+            currency: state.currency,
+            fxRate: state.fxRate,
+            finnhubKey: state.finnhubKey,
+            githubToken: state.githubToken,
+            gistId: state.gistId,
+            localUpdatedAt: state.localUpdatedAt,
+            tickSpeed: state.tickSpeed,
+            allowOffHoursSim: state.allowOffHoursSim
+          }));
+        } catch (e) {
+          // Ignore storage errors
+        }
+        if (markDataChanged && state.githubToken && state.gistId) {
+          pushToGist(true);
+        }
+      }
+
+      // GitHub Gist Cloud Sync Helpers
+      function updateCloudBadge(text, isError) {
+        const badge = document.getElementById('cloudSyncBadge');
+        const label = document.getElementById('cloudSyncBadgeText');
+        if (!badge || !label) return;
+        if (!state.githubToken) {
+          badge.classList.add('hidden');
+          badge.classList.remove('inline-flex');
+          return;
+        }
+        badge.classList.remove('hidden');
+        badge.classList.add('inline-flex');
+        label.textContent = text || (state.lastCloudSync ? ('동기화 ' + state.lastCloudSync) : '클라우드 ON');
+        if (isError) {
+          badge.className = 'inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/25 transition';
+        } else {
+          badge.className = 'inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300 hover:bg-cyan-500/20 transition';
+        }
+      }
+
+      function setGistModalStatus(msg, isError) {
+        const el = document.getElementById('gistSyncStatus');
+        if (!el) return;
+        el.classList.remove('hidden', 'bg-emerald-500/15', 'text-emerald-300', 'bg-rose-500/15', 'text-rose-300', 'bg-slate-800', 'text-slate-300');
+        if (isError === true) {
+          el.classList.add('bg-rose-500/15', 'text-rose-300');
+        } else if (isError === false) {
+          el.classList.add('bg-emerald-500/15', 'text-emerald-300');
+        } else {
+          el.classList.add('bg-slate-800', 'text-slate-300');
+        }
+        el.textContent = msg;
+      }
+
+      function buildSyncPayload() {
+        return JSON.stringify({
+          updatedAt: state.localUpdatedAt || Date.now(),
+          fxRate: state.fxRate,
+          finnhubKey: state.finnhubKey || '',
+          holdings: state.holdings
+        }, null, 2);
+      }
+
+      async function createNewGist() {
+        const token = state.githubToken.trim();
+        if (!token) return false;
+        isCloudSyncing = true;
+        updateCloudBadge('클라우드 생성중...', false);
+        try {
+          if (!state.localUpdatedAt) state.localUpdatedAt = Date.now();
+          const res = await fetch('https://api.github.com/gists', {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              description: 'PulseFolio Portfolio Cloud Sync (Private)',
+              public: false,
+              files: {
+                'pulsefolio_sync.json': { content: buildSyncPayload() }
+              }
+            })
+          });
+          if (!res.ok) {
+            const errTxt = res.status === 401 || res.status === 403 ? ('토큰/gist 권한 오류 (HTTP ' + res.status + ')') : ('생성 실패 (HTTP ' + res.status + ')');
+            setGistModalStatus(errTxt, true);
+            updateCloudBadge('동기화 오류', true);
+            return false;
+          }
+          const data = await res.json();
+          if (data && data.id) {
+            state.gistId = data.id;
+            state.lastCloudSync = getTimeLabel();
+            const idInput = document.getElementById('inputGistId');
+            if (idInput) idInput.value = data.id;
+            saveState(false);
+            setGistModalStatus('새 비공개 클라우드 생성 완료! 위 Gist ID를 복사해 다른 기기에 넣어주세요.', false);
+            updateCloudBadge('동기화 ' + state.lastCloudSync, false);
+            showToast('비공개 GitHub Gist 클라우드를 생성했습니다.');
+            return true;
+          }
+          return false;
+        } catch (err) {
+          setGistModalStatus('네트워크 오류로 GitHub에 연결하지 못했습니다.', true);
+          updateCloudBadge('동기화 오류', true);
+          return false;
+        } finally {
+          isCloudSyncing = false;
+        }
+      }
+
+      async function pushToGist(silent) {
+        const token = state.githubToken.trim();
+        const gid = state.gistId.trim();
+        if (!token) return false;
+        if (!gid) return createNewGist();
+        if (isCloudSyncing) return false;
+        isCloudSyncing = true;
+        updateCloudBadge('저장중...', false);
+        try {
+          const res = await fetch('https://api.github.com/gists/' + encodeURIComponent(gid), {
+            method: 'PATCH',
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              files: {
+                'pulsefolio_sync.json': { content: buildSyncPayload() }
+              }
+            })
+          });
+          if (!res.ok) {
+            const errTxt = res.status === 401 || res.status === 403 ? ('토큰/권한 오류 (HTTP ' + res.status + ')') : ('저장 실패 (HTTP ' + res.status + ')');
+            if (!silent) setGistModalStatus(errTxt, true);
+            updateCloudBadge('저장 오류', true);
+            return false;
+          }
+          state.lastCloudSync = getTimeLabel();
+          updateCloudBadge('동기화 ' + state.lastCloudSync, false);
+          if (!silent) setGistModalStatus('클라우드에 최신 보유 내역을 저장했습니다 (' + state.lastCloudSync + ').', false);
+          return true;
+        } catch (err) {
+          if (!silent) setGistModalStatus('네트워크 오류로 클라우드 저장에 실패했습니다.', true);
+          updateCloudBadge('저장 오류', true);
+          return false;
+        } finally {
+          isCloudSyncing = false;
+        }
+      }
+
+      async function pullFromGist(silent) {
+        const token = state.githubToken.trim();
+        const gid = state.gistId.trim();
+        if (!token || !gid || isCloudSyncing) return false;
+        isCloudSyncing = true;
+        if (!silent) updateCloudBadge('불러오는중...', false);
+        try {
+          const res = await fetch('https://api.github.com/gists/' + encodeURIComponent(gid), {
+            cache: 'no-store',
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/vnd.github+json'
+            }
+          });
+          if (!res.ok) {
+            const errTxt = res.status === 404 ? 'Gist ID를 찾을 수 없습니다 (404).' : ('조회 실패 (HTTP ' + res.status + ')');
+            if (!silent) setGistModalStatus(errTxt, true);
+            updateCloudBadge('동기화 오류', true);
+            return false;
+          }
+          const data = await res.json();
+          const fileObj = data && data.files && data.files['pulsefolio_sync.json'];
+          if (!fileObj || !fileObj.content) {
+            if (!silent) setGistModalStatus('Gist에 pulsefolio_sync.json 파일이 없어 현재 내역을 업로드합니다.', null);
+            isCloudSyncing = false;
+            return pushToGist(silent);
+          }
+          const remote = JSON.parse(fileObj.content);
+          const remoteTs = Number(remote.updatedAt) || 0;
+          if (Array.isArray(remote.holdings) && remote.holdings.length > 0 && (remoteTs > state.localUpdatedAt || !silent)) {
+            if (remoteTs >= state.localUpdatedAt) {
+              state.holdings = remote.holdings;
+              if (typeof remote.fxRate === 'number' && remote.fxRate > 0) state.fxRate = remote.fxRate;
+              if (remote.finnhubKey && !state.finnhubKey) state.finnhubKey = remote.finnhubKey;
+              state.localUpdatedAt = remoteTs;
+              saveState(false);
+              renderAll(true);
+              pollLiveApis();
+              state.lastCloudSync = getTimeLabel();
+              updateCloudBadge('동기화 ' + state.lastCloudSync, false);
+              if (!silent) {
+                setGistModalStatus('클라우드에서 최신 보유 내역을 불러왔습니다 (' + state.lastCloudSync + ').', false);
+              } else {
+                showToast('다른 기기에서 수정된 최신 보유 내역을 반영했습니다.');
+              }
+              return true;
+            }
+          }
+          state.lastCloudSync = getTimeLabel();
+          updateCloudBadge('동기화 ' + state.lastCloudSync, false);
+          if (!silent) setGistModalStatus('이미 최신 상태입니다 (' + state.lastCloudSync + ').', false);
+          return true;
+        } catch (err) {
+          if (!silent) setGistModalStatus('클라우드 조회 중 오류가 발생했습니다.', true);
+          updateCloudBadge('동기화 오류', true);
+          return false;
+        } finally {
+          isCloudSyncing = false;
+        }
+      }
+
+      // Formatting helpers
+      function formatMoney(usdAmount, compact) {
+        const safe = Number.isFinite(usdAmount) ? usdAmount : 0;
+        const val = state.currency === 'KRW' ? safe * state.fxRate : safe;
+        const absVal = Math.abs(val);
+        const sign = val < 0 ? '-' : '';
+        if (state.currency === 'KRW') {
+          if (compact && absVal >= 100000000) {
+            return sign + '₩' + (absVal / 100000000).toFixed(2) + '억';
+          }
+          return sign + '₩' + Math.round(absVal).toLocaleString('ko-KR');
+        }
+        const digits = absVal > 0 && absVal < 2 ? 4 : 2;
+        return sign + '$' + absVal.toLocaleString('en-US', {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits
+        });
+      }
+
+      function formatSignedMoney(usdAmount) {
+        const safe = Number.isFinite(usdAmount) ? usdAmount : 0;
+        const prefix = safe > 0 ? '+' : '';
+        return prefix + formatMoney(safe, false);
+      }
+
+      function formatPct(pct) {
+        const safe = Number.isFinite(pct) ? pct : 0;
+        const prefix = safe > 0 ? '+' : '';
+        return prefix + safe.toFixed(2) + '%';
+      }
+
+      function formatQty(qty) {
+        const safe = Number.isFinite(qty) ? qty : 0;
+        if (Number.isInteger(safe)) return safe.toLocaleString('en-US');
+        return Number(safe.toFixed(9)).toString();
+      }
+
+      function getTimeLabel() {
+        const now = new Date();
+        return now.toTimeString().slice(0, 8);
+      }
+
+      // Toast helper
+      function showToast(message, type) {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const el = document.createElement('div');
+        const colorClass = type === 'error'
+          ? 'border-rose-500/40 bg-rose-950/90 text-rose-200'
+          : 'border-emerald-500/40 bg-slate-900/95 text-slate-100';
+        el.className = 'pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md transition-all ' + colorClass;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(function () {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 220);
+        }, 2600);
+      }
+
+      // Portfolio Calculations
+      function computePortfolio() {
+        let totalValue = 0;
+        let totalCost = 0;
+        let totalPrevValue = 0;
+        let stockValue = 0;
+        let cryptoValue = 0;
+
+        const enriched = state.holdings.map(function (h) {
+          const qty = Number(h.qty) || 0;
+          const avgCost = Number(h.avgCost) || 0;
+          const price = Number(h.price) || 0;
+          const prevClose = Number(h.prevClose) > 0 ? Number(h.prevClose) : price;
+          const value = qty * price;
+          const cost = qty * avgCost;
+          const prevValue = qty * prevClose;
+          const pnl = value - cost;
+          const returnPct = cost > 0 ? (pnl / cost) * 100 : 0;
+          const dayChangeAmt = value - prevValue;
+          const dayChangePct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+
+          totalValue += value;
+          totalCost += cost;
+          totalPrevValue += prevValue;
+          if (h.type === 'crypto') cryptoValue += value;
+          else stockValue += value;
+
+          return {
+            id: h.id,
+            symbol: h.symbol,
+            name: h.name,
+            type: h.type,
+            account: h.account,
+            qty: qty,
+            avgCost: avgCost,
+            price: price,
+            prevClose: prevClose,
+            value: value,
+            cost: cost,
+            pnl: pnl,
+            returnPct: returnPct,
+            dayChangeAmt: dayChangeAmt,
+            dayChangePct: dayChangePct
+          };
+        });
+
+        const totalPnl = totalValue - totalCost;
+        const totalReturnPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
+        const dayChangeAmt = totalValue - totalPrevValue;
+        const dayChangePct = totalPrevValue > 0 ? (dayChangeAmt / totalPrevValue) * 100 : 0;
+        const stockPct = totalValue > 0 ? (stockValue / totalValue) * 100 : 0;
+        const cryptoPct = totalValue > 0 ? (cryptoValue / totalValue) * 100 : 0;
+
+        return {
+          items: enriched,
+          totalValue: totalValue,
+          totalCost: totalCost,
+          totalPnl: totalPnl,
+          totalReturnPct: totalReturnPct,
+          dayChangeAmt: dayChangeAmt,
+          dayChangePct: dayChangePct,
+          stockValue: stockValue,
+          cryptoValue: cryptoValue,
+          stockPct: stockPct,
+          cryptoPct: cryptoPct
+        };
+      }
+
+      // Live API Fetching (Coinbase public spot API for crypto + optional Finnhub for US stocks)
+      async function pollLiveApis() {
+        const cryptos = state.holdings.filter(function (h) { return h.type === 'crypto'; });
+        let cryptoSuccessCount = 0;
+
+        for (let i = 0; i < cryptos.length; i++) {
+          const item = cryptos[i];
+          try {
+            const resp = await fetch('https://api.coinbase.com/v2/prices/' + encodeURIComponent(item.symbol.toUpperCase()) + '-USD/spot', { cache: 'no-store' });
+            if (resp.ok) {
+              const json = await resp.json();
+              const livePrice = parseFloat(json && json.data && json.data.amount);
+              if (Number.isFinite(livePrice) && livePrice > 0) {
+                const oldPrice = item.price;
+                if (livePrice !== oldPrice) {
+                  lastTickDirections[item.id] = livePrice > oldPrice ? 'up' : 'down';
+                }
+                item.price = livePrice;
+                cryptoSuccessCount++;
+              }
+            }
+          } catch (err) {
+            // Gracefully fall back to simulation
+          }
+        }
+        state.cryptoApiLive = cryptoSuccessCount > 0;
+
+        // Optional Finnhub for US Stocks (cache: 'no-store' for iOS Safari freshness)
+        let stockSuccessCount = 0;
+        let lastErr = '';
+        if (state.finnhubKey && state.finnhubKey.trim().length > 4) {
+          const stocks = state.holdings.filter(function (h) { return h.type === 'stock'; });
+          for (let j = 0; j < stocks.length; j++) {
+            const st = stocks[j];
+            try {
+              const res = await fetch('https://finnhub.io/api/v1/quote?symbol=' + encodeURIComponent(st.symbol.toUpperCase()) + '&token=' + encodeURIComponent(state.finnhubKey.trim()), { cache: 'no-store' });
+              if (res.ok) {
+                const q = await res.json();
+                if (q && typeof q.c === 'number' && q.c > 0) {
+                  const oldP = st.price;
+                  if (q.c !== oldP) {
+                    lastTickDirections[st.id] = q.c > oldP ? 'up' : 'down';
+                  }
+                  st.price = q.c;
+                  if (typeof q.pc === 'number' && q.pc > 0) st.prevClose = q.pc;
+                  stockSuccessCount++;
+                } else {
+                  lastErr = '시세 데이터 없음(' + st.symbol + ')';
+                }
+              } else if (res.status === 401 || res.status === 403) {
+                lastErr = 'Finnhub 키 오류 (HTTP ' + res.status + ')';
+              } else if (res.status === 429) {
+                lastErr = '호출 한도 초과 (429)';
+              } else {
+                lastErr = 'HTTP ' + res.status;
+              }
+            } catch (err) {
+              lastErr = '네트워크/차단 오류';
+            }
+          }
+        }
+        state.stockApiLive = stockSuccessCount > 0;
+        state.stockApiError = stockSuccessCount > 0 ? '' : lastErr;
+        if (stockSuccessCount > 0) state.lastStockSync = getTimeLabel();
+        updateFeedStatusLabel();
+        renderAll(true);
+      }
+
+      function updateFeedStatusLabel() {
+        const el = document.getElementById('feedSourceSummary');
+        const mkt = getUsMarketStatus();
+
+        const badge = document.getElementById('usMarketBadge');
+        const dot = document.getElementById('usMarketDot');
+        const txt = document.getElementById('usMarketText');
+        if (badge && dot && txt) {
+          txt.textContent = mkt.label;
+          if (mkt.isOpen) {
+            badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300';
+            dot.className = 'live-dot h-1.5 w-1.5 rounded-full bg-indigo-400';
+          } else if (mkt.state === 'pre' || mkt.state === 'after') {
+            badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300';
+            dot.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+          } else {
+            badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300';
+            dot.className = 'h-1.5 w-1.5 rounded-full bg-slate-400';
+          }
+        }
+
+        if (!el) return;
+        const cryptoTxt = state.cryptoApiLive ? '코인: Coinbase 24H 실시간 API' : '코인: 24H 실시간 틱 시뮬레이션';
+        let stockTxt = '';
+        if (state.stockApiLive) {
+          const syncSuffix = state.lastStockSync ? ' (' + state.lastStockSync + ')' : '';
+          stockTxt = mkt.isOpen ? ('주식: Finnhub 실시간' + syncSuffix) : ('주식: Finnhub 종가 기준' + syncSuffix);
+        } else if (state.stockApiError) {
+          stockTxt = '주식: ' + state.stockApiError;
+        } else if (!mkt.isOpen && !state.allowOffHoursSim) {
+          stockTxt = '주식: 장 마감 (종가 고정)';
+        } else {
+          stockTxt = '주식: 시뮬레이션 (API 키 필요)';
+        }
+        el.textContent = cryptoTxt + ' · ' + stockTxt;
+      }
+
+      // Micro-tick engine: crypto updates 24/7; US stocks stay fixed when market is closed
+      function runPriceTick() {
+        if (!state.isLive) return;
+        lastTickDirections = {};
+        const mkt = getUsMarketStatus();
+
+        state.holdings.forEach(function (h) {
+          if (h.type === 'stock' && !mkt.isOpen && !state.allowOffHoursSim) {
+            return;
+          }
+          const isRealFeed = (h.type === 'crypto' && state.cryptoApiLive) || (h.type === 'stock' && state.stockApiLive);
+          if (isRealFeed) return;
+
+          // Realistic volatility per tick: crypto ~0.18%, stock ~0.09%
+          const vol = h.type === 'crypto' ? 0.0018 : 0.0009;
+          const deltaPct = (Math.random() - 0.495) * 2 * vol;
+          const oldPrice = h.price;
+          const nextPrice = Math.max(0.0001, oldPrice * (1 + deltaPct));
+          h.price = nextPrice;
+          if (Math.abs(nextPrice - oldPrice) > 0) {
+            lastTickDirections[h.id] = nextPrice > oldPrice ? 'up' : 'down';
+          }
+        });
+
+        updateFeedStatusLabel();
+        renderAll(true);
+      }
+
+      function startIntervals() {
+        stopIntervals();
+        if (!state.isLive) return;
+        tickTimer = setInterval(runPriceTick, state.tickSpeed);
+        apiPollTimer = setInterval(pollLiveApis, 6000);
+        cloudSyncTimer = setInterval(function () { if (state.githubToken && state.gistId) pullFromGist(true); }, 30000);
+      }
+
+      function stopIntervals() {
+        if (tickTimer) {
+          clearInterval(tickTimer);
+          tickTimer = null;
+        }
+        if (apiPollTimer) {
+          clearInterval(apiPollTimer);
+          apiPollTimer = null;
+        }
+        if (cloudSyncTimer) {
+          clearInterval(cloudSyncTimer);
+          cloudSyncTimer = null;
+        }
+      }
+
+      // Render KPIs
+      function renderKpis(summary) {
+        document.getElementById('kpiTotalValue').textContent = formatMoney(summary.totalValue);
+        document.getElementById('kpiTotalCost').textContent = formatMoney(summary.totalCost);
+        document.getElementById('lastUpdatedTime').textContent = getTimeLabel();
+
+        const pnlEl = document.getElementById('kpiTotalPnl');
+        const retBadge = document.getElementById('kpiTotalReturnBadge');
+        pnlEl.textContent = formatSignedMoney(summary.totalPnl);
+        pnlEl.className = 'mt-2 whitespace-nowrap text-xl font-bold tracking-tight tabular-nums sm:text-2xl ' + (summary.totalPnl >= 0 ? 'text-emerald-400' : 'text-rose-400');
+
+        retBadge.textContent = formatPct(summary.totalReturnPct);
+        retBadge.className = 'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ' +
+          (summary.totalReturnPct >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400');
+
+        const dayEl = document.getElementById('kpiDayChange');
+        const dayBadge = document.getElementById('kpiDayChangeBadge');
+        dayEl.textContent = formatSignedMoney(summary.dayChangeAmt);
+        dayEl.className = 'mt-2 whitespace-nowrap text-xl font-bold tracking-tight tabular-nums sm:text-2xl ' + (summary.dayChangeAmt >= 0 ? 'text-emerald-400' : 'text-rose-400');
+
+        dayBadge.textContent = formatPct(summary.dayChangePct);
+        dayBadge.className = 'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ' +
+          (summary.dayChangePct >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400');
+
+        document.getElementById('kpiAssetCount').textContent = summary.items.length + '개 종목';
+        document.getElementById('kpiStockPct').textContent = summary.stockPct.toFixed(1) + '%';
+        document.getElementById('kpiCryptoPct').textContent = summary.cryptoPct.toFixed(1) + '%';
+        document.getElementById('barStockPct').style.width = summary.stockPct.toFixed(1) + '%';
+        document.getElementById('barCryptoPct').style.width = summary.cryptoPct.toFixed(1) + '%';
+        document.getElementById('kpiStockVal').textContent = formatMoney(summary.stockValue, true);
+        document.getElementById('kpiCryptoVal').textContent = formatMoney(summary.cryptoValue, true);
+        document.getElementById('fxRateFooter').textContent = '적용 환율: 1 USD = ' + state.fxRate.toLocaleString('ko-KR') + ' KRW';
+      }
+
+      // Render Equity History Chart
+      function updateEquityChart(summary, recordPoint) {
+        if (recordPoint || state.equityHistory.length === 0) {
+          if (state.sessionStartVal === 0 && summary.totalValue > 0) {
+            state.sessionStartVal = summary.totalValue;
+          }
+          state.equityHistory.push({
+            label: getTimeLabel(),
+            usdValue: summary.totalValue
+          });
+          if (state.equityHistory.length > 30) {
+            state.equityHistory.shift();
+          }
+        }
+
+        const sessionDelta = summary.totalValue - state.sessionStartVal;
+        const deltaEl = document.getElementById('equityDeltaLabel');
+        deltaEl.textContent = '세션 변동: ' + formatSignedMoney(sessionDelta);
+        deltaEl.className = 'rounded-md px-2 py-1 font-medium tabular-nums ' +
+          (sessionDelta >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400');
+
+        const labels = state.equityHistory.map(function (pt) { return pt.label; });
+        const values = state.equityHistory.map(function (pt) {
+          return state.currency === 'KRW' ? Math.round(pt.usdValue * state.fxRate) : Number(pt.usdValue.toFixed(2));
+        });
+
+        const isUp = sessionDelta >= 0;
+        const lineColor = isUp ? '#10b981' : '#f43f5e';
+        const fillColor = isUp ? 'rgba(16, 185, 129, 0.14)' : 'rgba(244, 63, 94, 0.14)';
+
+        const ctx = document.getElementById('equityChart');
+        if (!ctx) return;
+
+        if (!equityChart) {
+          equityChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels: labels,
+              datasets: [{
+                label: '총 평가자산',
+                data: values,
+                borderColor: lineColor,
+                backgroundColor: fillColor,
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3,
+                pointRadius: 2,
+                pointHoverRadius: 5
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: { duration: 250 },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#0f172a',
+                  borderColor: '#334155',
+                  borderWidth: 1,
+                  callbacks: {
+                    label: function (c) {
+                      const rawUsd = state.equityHistory[c.dataIndex] ? state.equityHistory[c.dataIndex].usdValue : 0;
+                      return ' 총 자산: ' + formatMoney(rawUsd);
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                  ticks: { color: '#64748b', maxTicksLimit: 6, font: { size: 10 } }
+                },
+                y: {
+                  grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                  ticks: {
+                    color: '#94a3b8',
+                    font: { size: 10 },
+                    callback: function (v) {
+                      return state.currency === 'KRW'
+                        ? '₩' + Number(v).toLocaleString('ko-KR')
+                        : '$' + Number(v).toLocaleString('en-US');
+                    }
+                  }
+                }
+              }
+            }
+          });
+        } else {
+          equityChart.data.labels = labels;
+          equityChart.data.datasets[0].data = values;
+          equityChart.data.datasets[0].borderColor = lineColor;
+          equityChart.data.datasets[0].backgroundColor = fillColor;
+          equityChart.update('none');
+        }
+      }
+
+      // Render Allocation Doughnut Chart
+      function updateAllocationChart(summary) {
+        const groups = {};
+        summary.items.forEach(function (item) {
+          const key = state.allocMode === 'account' ? item.account : item.symbol;
+          groups[key] = (groups[key] || 0) + item.value;
+        });
+
+        const entries = Object.keys(groups)
+          .map(function (k) { return { label: k, value: groups[k] }; })
+          .sort(function (a, b) { return b.value - a.value; });
+
+        const labels = entries.map(function (e) { return e.label; });
+        const data = entries.map(function (e) { return Number(e.value.toFixed(2)); });
+        const colors = entries.map(function (_, idx) { return CHART_PALETTE[idx % CHART_PALETTE.length]; });
+
+        const ctx = document.getElementById('allocationChart');
+        if (!ctx) return;
+
+        if (!allocationChart) {
+          allocationChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+              labels: labels,
+              datasets: [{
+                data: data,
+                backgroundColor: colors,
+                borderColor: '#0f172a',
+                borderWidth: 2,
+                hoverOffset: 5
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '66%',
+              animation: { duration: 250 },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#0f172a',
+                  borderColor: '#334155',
+                  borderWidth: 1,
+                  callbacks: {
+                    label: function (c) {
+                      const v = c.raw || 0;
+                      const pct = summary.totalValue > 0 ? ((v / summary.totalValue) * 100).toFixed(1) : '0.0';
+                      return ' ' + c.label + ': ' + formatMoney(v) + ' (' + pct + '%)';
+                    }
+                  }
+                }
+              }
+            }
+          });
+        } else {
+          allocationChart.data.labels = labels;
+          allocationChart.data.datasets[0].data = data;
+          allocationChart.data.datasets[0].backgroundColor = colors;
+          allocationChart.update('none');
+        }
+
+        // Custom Legend
+        const legendEl = document.getElementById('allocationLegend');
+        if (!legendEl) return;
+        legendEl.innerHTML = '';
+        entries.forEach(function (e, idx) {
+          const pct = summary.totalValue > 0 ? ((e.value / summary.totalValue) * 100).toFixed(1) : '0.0';
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between rounded-lg bg-slate-950/60 px-2.5 py-1.5';
+          row.innerHTML =
+            '<div class="flex items-center gap-2 min-w-0">' +
+              '<span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:' + colors[idx] + '"></span>' +
+              '<span class="truncate font-semibold text-slate-200">' + escapeHtml(e.label) + '</span>' +
+            '</div>' +
+            '<div class="ml-2 text-right tabular-nums">' +
+              '<span class="font-semibold text-white">' + pct + '%</span>' +
+              '<span class="ml-1.5 text-[11px] text-slate-400">' + formatMoney(e.value, true) + '</span>' +
+            '</div>';
+          legendEl.appendChild(row);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Update Account Filter Dropdown
+      function syncAccountFilter() {
+        const select = document.getElementById('accountFilter');
+        if (!select) return;
+        const accounts = Array.from(new Set(state.holdings.map(function (h) { return h.account; }))).sort();
+        const prevVal = state.filterAccount;
+        select.innerHTML = '<option value="all">전체 계좌</option>';
+        accounts.forEach(function (acc) {
+          const opt = document.createElement('option');
+          opt.value = acc;
+          opt.textContent = acc;
+          select.appendChild(opt);
+        });
+        if (accounts.indexOf(prevVal) !== -1) {
+          select.value = prevVal;
+        } else {
+          select.value = 'all';
+          state.filterAccount = 'all';
+        }
+      }
+
+      // Render Holdings Table
+      function renderTable(summary) {
+        const tbody = document.getElementById('holdingsTableBody');
+        const mobileList = document.getElementById('holdingsMobileList');
+        const emptyEl = document.getElementById('emptyHoldingsState');
+        if (!tbody || !emptyEl) return;
+
+        let list = summary.items.filter(function (item) {
+          if (state.filterType !== 'all' && item.type !== state.filterType) return false;
+          if (state.filterAccount !== 'all' && item.account !== state.filterAccount) return false;
+          if (state.searchQuery) {
+            const q = state.searchQuery.toLowerCase();
+            if (item.symbol.toLowerCase().indexOf(q) === -1 && item.name.toLowerCase().indexOf(q) === -1) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        list.sort(function (a, b) {
+          if (state.sortBy === 'return_desc') return b.returnPct - a.returnPct;
+          if (state.sortBy === 'pnl_desc') return b.pnl - a.pnl;
+          if (state.sortBy === 'day_desc') return b.dayChangePct - a.dayChangePct;
+          if (state.sortBy === 'symbol_asc') return a.symbol.localeCompare(b.symbol);
+          return b.value - a.value;
+        });
+
+        if (list.length === 0) {
+          tbody.innerHTML = '';
+          if (mobileList) mobileList.innerHTML = '';
+          emptyEl.classList.remove('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        const mktStatus = getUsMarketStatus();
+        tbody.innerHTML = list.map(function (item) {
+          const weightPct = summary.totalValue > 0 ? (item.value / summary.totalValue) * 100 : 0;
+          const isStock = item.type === 'stock';
+          const closedTag = (isStock && !mktStatus.isOpen && !state.allowOffHoursSim)
+            ? '<div class="text-[10px] font-medium text-slate-500">장 마감</div>'
+            : '';
+          const badgeClass = isStock
+            ? 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300'
+            : 'border-amber-500/30 bg-amber-500/15 text-amber-300';
+          const badgeLabel = isStock ? 'US' : 'COIN';
+
+          const tickDir = lastTickDirections[item.id];
+          const flashClass = tickDir === 'up' ? 'tick-up' : (tickDir === 'down' ? 'tick-down' : '');
+          const dayColor = item.dayChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400';
+          const pnlColor = item.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+
+          return (
+            '<tr class="hover:bg-slate-800/40 transition ' + flashClass + '">' +
+              '<td class="px-4 py-3">' +
+                '<div class="flex items-center gap-2.5">' +
+                  '<span class="inline-flex h-8 w-10 shrink-0 items-center justify-center rounded-lg border text-[10px] font-bold ' + badgeClass + '">' + badgeLabel + '</span>' +
+                  '<div class="min-w-0">' +
+                    '<div class="flex items-center gap-1.5">' +
+                      '<span class="font-bold text-white">' + escapeHtml(item.symbol) + '</span>' +
+                      '<span class="whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">' + escapeHtml(item.account) + '</span>' +
+                    '</div>' +
+                    '<div class="truncate text-xs text-slate-400">' + escapeHtml(item.name || item.symbol) + '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</td>' +
+              '<td class="px-3 py-3 text-right tabular-nums"><div class="font-semibold text-white">' + formatMoney(item.price) + '</div>' + closedTag + '</td>' +
+              '<td class="px-3 py-3 text-right text-xs font-semibold tabular-nums ' + dayColor + '">' + formatPct(item.dayChangePct) + '</td>' +
+              '<td class="px-3 py-3 text-right font-medium text-slate-200 tabular-nums">' + formatQty(item.qty) + '</td>' +
+              '<td class="px-3 py-3 text-right text-xs text-slate-400 tabular-nums">' + formatMoney(item.avgCost) + '</td>' +
+              '<td class="px-3 py-3 text-right font-bold text-white tabular-nums">' + formatMoney(item.value) + '</td>' +
+              '<td class="px-3 py-3 text-right tabular-nums">' +
+                '<div class="text-xs font-bold ' + pnlColor + '">' + formatSignedMoney(item.pnl) + '</div>' +
+                '<div class="text-[11px] font-medium ' + pnlColor + '">' + formatPct(item.returnPct) + '</div>' +
+              '</td>' +
+              '<td class="px-3 py-3 text-right text-xs text-slate-300 tabular-nums">' + weightPct.toFixed(1) + '%</td>' +
+              '<td class="px-4 py-3 text-center">' +
+                '<div class="inline-flex items-center gap-1">' +
+                  '<button data-action="edit" data-id="' + escapeHtml(item.id) + '" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-indigo-300 transition" title="수정">' +
+                    '<i data-lucide="pencil" class="h-3.5 w-3.5"></i>' +
+                  '</button>' +
+                  '<button data-action="delete" data-id="' + escapeHtml(item.id) + '" type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition" title="삭제">' +
+                    '<i data-lucide="trash-2" class="h-3.5 w-3.5"></i>' +
+                  '</button>' +
+                '</div>' +
+              '</td>' +
+            '</tr>'
+          );
+        }).join('');
+
+        if (mobileList) {
+          mobileList.innerHTML = list.map(function (item) {
+            const weightPct = summary.totalValue > 0 ? (item.value / summary.totalValue) * 100 : 0;
+            const isStock = item.type === 'stock';
+            const badgeClass = isStock
+              ? 'border-indigo-500/30 bg-indigo-500/15 text-indigo-300'
+              : 'border-amber-500/30 bg-amber-500/15 text-amber-300';
+            const badgeLabel = isStock ? 'US' : 'COIN';
+            const tickDir = lastTickDirections[item.id];
+            const flashClass = tickDir === 'up' ? 'tick-up' : (tickDir === 'down' ? 'tick-down' : '');
+            const dayColor = item.dayChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400';
+            const pnlColor = item.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+            const closedInline = (isStock && !mktStatus.isOpen && !state.allowOffHoursSim)
+              ? '<span class="ml-1 rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">장 마감</span>'
+              : '';
+
+            return (
+              '<div class="px-3.5 py-3 ' + flashClass + '">' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<div class="flex items-center gap-2 min-w-0">' +
+                    '<span class="inline-flex h-7 w-9 shrink-0 items-center justify-center rounded-lg border text-[10px] font-bold ' + badgeClass + '">' + badgeLabel + '</span>' +
+                    '<div class="min-w-0">' +
+                      '<div class="flex items-center gap-1.5">' +
+                        '<span class="font-bold text-white">' + escapeHtml(item.symbol) + '</span>' +
+                        '<span class="whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">' + escapeHtml(item.account) + '</span>' +
+                      '</div>' +
+                      '<div class="text-[11px] text-slate-400 tabular-nums">수량 ' + formatQty(item.qty) + ' · 평단 ' + formatMoney(item.avgCost) + '</div>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="text-right tabular-nums shrink-0">' +
+                    '<div class="text-sm font-bold text-white">' + formatMoney(item.value) + '</div>' +
+                    '<div class="text-[11px] font-semibold ' + pnlColor + '">' + formatSignedMoney(item.pnl) + ' (' + formatPct(item.returnPct) + ')</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="mt-2 flex items-center justify-between border-t border-slate-800/60 pt-1.5 text-[11px] tabular-nums">' +
+                  '<div class="flex items-center gap-2 text-slate-300">' +
+                    '<span>현재가 <strong class="text-white">' + formatMoney(item.price) + '</strong>' + closedInline + '</span>' +
+                    '<span class="font-semibold ' + dayColor + '">' + formatPct(item.dayChangePct) + '</span>' +
+                    '<span class="text-slate-500">비중 ' + weightPct.toFixed(1) + '%</span>' +
+                  '</div>' +
+                  '<div class="inline-flex items-center gap-1">' +
+                    '<button data-action="edit" data-id="' + escapeHtml(item.id) + '" type="button" class="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-indigo-300" title="수정">' +
+                      '<i data-lucide="pencil" class="h-3.5 w-3.5"></i>' +
+                    '</button>' +
+                    '<button data-action="delete" data-id="' + escapeHtml(item.id) + '" type="button" class="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-rose-400" title="삭제">' +
+                      '<i data-lucide="trash-2" class="h-3.5 w-3.5"></i>' +
+                    '</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderAll(recordEquityPoint) {
+        const summary = computePortfolio();
+        syncAccountFilter();
+        renderKpis(summary);
+        updateEquityChart(summary, recordEquityPoint);
+        updateAllocationChart(summary);
+        renderTable(summary);
+      }
+
+      // Modal Helpers
+      function renderPresetChips(type) {
+        const container = document.getElementById('presetChips');
+        if (!container) return;
+        const list = PRESET_CATALOG[type] || [];
+        container.innerHTML = list.map(function (p) {
+          return '<button type="button" data-preset="' + p.symbol + '" class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-indigo-500 hover:text-white transition">' + p.symbol + '</button>';
+        }).join('');
+      }
+
+      function setModalAssetType(type) {
+        document.getElementById('fieldType').value = type;
+        const btnStock = document.getElementById('btnTypeStock');
+        const btnCrypto = document.getElementById('btnTypeCrypto');
+        if (type === 'stock') {
+          btnStock.className = 'rounded-xl border border-indigo-500 bg-indigo-500/20 py-2 text-xs font-semibold text-indigo-200 transition';
+          btnCrypto.className = 'rounded-xl border border-slate-700 bg-slate-950 py-2 text-xs font-semibold text-slate-400 hover:text-white transition';
+        } else {
+          btnCrypto.className = 'rounded-xl border border-amber-500 bg-amber-500/20 py-2 text-xs font-semibold text-amber-200 transition';
+          btnStock.className = 'rounded-xl border border-slate-700 bg-slate-950 py-2 text-xs font-semibold text-slate-400 hover:text-white transition';
+        }
+        renderPresetChips(type);
+      }
+
+      function updateModalPreview() {
+        const qty = parseFloat(document.getElementById('fieldQty').value) || 0;
+        const avg = parseFloat(document.getElementById('fieldAvgCost').value) || 0;
+        const cur = parseFloat(document.getElementById('fieldCurrentPrice').value) || 0;
+        const val = qty * cur;
+        const cost = qty * avg;
+        const pnl = val - cost;
+        const pct = cost > 0 ? (pnl / cost) * 100 : 0;
+
+        document.getElementById('previewVal').textContent = formatMoney(val);
+        const pnlEl = document.getElementById('previewPnl');
+        pnlEl.textContent = formatSignedMoney(pnl) + ' (' + formatPct(pct) + ')';
+        pnlEl.className = 'font-semibold tabular-nums ' + (pnl >= 0 ? 'text-emerald-400' : 'text-rose-400');
+      }
+
+      function openHoldingModal(existingId) {
+        const modal = document.getElementById('holdingModal');
+        const errEl = document.getElementById('formErrorMsg');
+        errEl.classList.add('hidden');
+
+        if (existingId) {
+          const target = state.holdings.find(function (h) { return h.id === existingId; });
+          if (!target) return;
+          document.getElementById('modalTitle').textContent = target.symbol + ' 보유 내역 수정';
+          document.getElementById('fieldId').value = target.id;
+          setModalAssetType(target.type);
+          document.getElementById('fieldSymbol').value = target.symbol;
+          document.getElementById('fieldName').value = target.name;
+          document.getElementById('fieldAccount').value = target.account;
+          document.getElementById('fieldQty').value = target.qty;
+          document.getElementById('fieldAvgCost').value = target.avgCost;
+          document.getElementById('fieldCurrentPrice').value = Number(target.price.toFixed(4));
+        } else {
+          document.getElementById('modalTitle').textContent = '새 종목 추가';
+          document.getElementById('fieldId').value = '';
+          setModalAssetType('stock');
+          document.getElementById('fieldSymbol').value = '';
+          document.getElementById('fieldName').value = '';
+          document.getElementById('fieldAccount').value = 'Webull';
+          document.getElementById('fieldQty').value = '';
+          document.getElementById('fieldAvgCost').value = '';
+          document.getElementById('fieldCurrentPrice').value = '';
+        }
+
+        updateModalPreview();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeHoldingModal() {
+        const modal = document.getElementById('holdingModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function openSettingsModal() {
+        document.getElementById('inputFinnhubKey').value = state.finnhubKey;
+        document.getElementById('inputGithubToken').value = state.githubToken;
+        document.getElementById('inputGistId').value = state.gistId;
+        document.getElementById('gistSyncStatus').classList.add('hidden');
+        document.getElementById('inputFxRate').value = state.fxRate;
+        document.getElementById('inputTickSpeed').value = String(state.tickSpeed);
+        document.getElementById('inputAllowOffHoursSim').checked = !!state.allowOffHoursSim;
+        const modal = document.getElementById('settingsModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeSettingsModal() {
+        const modal = document.getElementById('settingsModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function openTransferModal() {
+        document.getElementById('importErrorMsg').classList.add('hidden');
+        document.getElementById('importJsonArea').value = JSON.stringify(state.holdings, null, 2);
+        const modal = document.getElementById('transferModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeTransferModal() {
+        const modal = document.getElementById('transferModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function openDeleteModal(id) {
+        const target = state.holdings.find(function (h) { return h.id === id; });
+        if (!target) return;
+        pendingDeleteId = id;
+        document.getElementById('deleteModalMsg').textContent =
+          target.symbol + ' (' + target.account + ') 종목을 포트폴리오에서 삭제할까요?';
+        const modal = document.getElementById('deleteModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeDeleteModal() {
+        pendingDeleteId = null;
+        const modal = document.getElementById('deleteModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      // Bind Event Listeners
+      function bindEvents() {
+        // Currency buttons
+        document.getElementById('btnCurrUSD').addEventListener('click', function () {
+          state.currency = 'USD';
+          this.className = 'rounded-md bg-indigo-600 px-2.5 py-1.5 text-white transition';
+          document.getElementById('btnCurrKRW').className = 'rounded-md px-2.5 py-1.5 text-slate-400 hover:text-white transition';
+          saveState();
+          renderAll(false);
+        });
+
+        document.getElementById('btnCurrKRW').addEventListener('click', function () {
+          state.currency = 'KRW';
+          this.className = 'rounded-md bg-indigo-600 px-2.5 py-1.5 text-white transition';
+          document.getElementById('btnCurrUSD').className = 'rounded-md px-2.5 py-1.5 text-slate-400 hover:text-white transition';
+          saveState();
+          renderAll(false);
+        });
+
+        // Toggle Live
+        document.getElementById('btnToggleLive').addEventListener('click', function () {
+          state.isLive = !state.isLive;
+          const badge = document.getElementById('liveStatusBadge');
+          const dot = document.getElementById('liveStatusDot');
+          const txt = document.getElementById('liveStatusText');
+          const label = document.getElementById('labelToggleLive');
+          const icon = document.getElementById('iconToggleLive');
+
+          if (state.isLive) {
+            badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400';
+            dot.className = 'live-dot h-1.5 w-1.5 rounded-full bg-emerald-400';
+            txt.textContent = '코인 24H 실시간';
+            label.textContent = '일시정지';
+            icon.setAttribute('data-lucide', 'pause');
+            startIntervals();
+            showToast('실시간 시세 갱신을 재개했습니다.');
+          } else {
+            badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400';
+            dot.className = 'h-1.5 w-1.5 rounded-full bg-slate-500';
+            txt.textContent = '일시정지됨';
+            label.textContent = '재개';
+            icon.setAttribute('data-lucide', 'play');
+            stopIntervals();
+            showToast('실시간 시세 갱신을 일시정지했습니다.');
+          }
+          if (window.lucide) window.lucide.createIcons();
+        });
+
+        // Manual Refresh
+        document.getElementById('btnRefreshNow').addEventListener('click', function () {
+          pollLiveApis();
+          if (state.isLive) runPriceTick();
+          showToast('시세를 갱신했습니다.');
+        });
+
+        // Allocation Toggle
+        document.getElementById('btnAllocAsset').addEventListener('click', function () {
+          state.allocMode = 'asset';
+          this.className = 'rounded-md bg-slate-800 px-2.5 py-1 text-white transition';
+          document.getElementById('btnAllocAccount').className = 'rounded-md px-2.5 py-1 text-slate-400 hover:text-white transition';
+          renderAll(false);
+        });
+
+        document.getElementById('btnAllocAccount').addEventListener('click', function () {
+          state.allocMode = 'account';
+          this.className = 'rounded-md bg-slate-800 px-2.5 py-1 text-white transition';
+          document.getElementById('btnAllocAsset').className = 'rounded-md px-2.5 py-1 text-slate-400 hover:text-white transition';
+          renderAll(false);
+        });
+
+        // Filter Tabs
+        document.querySelectorAll('.filter-tab').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.filterType = this.getAttribute('data-filter');
+            document.querySelectorAll('.filter-tab').forEach(function (b) {
+              b.className = 'filter-tab rounded-lg px-3 py-1.5 text-slate-400 hover:text-white transition';
+            });
+            this.className = 'filter-tab rounded-lg bg-indigo-600 px-3 py-1.5 text-white transition';
+            renderAll(false);
+          });
+        });
+
+        document.getElementById('accountFilter').addEventListener('change', function () {
+          state.filterAccount = this.value;
+          renderAll(false);
+        });
+
+        document.getElementById('searchInput').addEventListener('input', function () {
+          state.searchQuery = this.value.trim();
+          renderAll(false);
+        });
+
+        document.getElementById('sortSelect').addEventListener('change', function () {
+          state.sortBy = this.value;
+          renderAll(false);
+        });
+
+        // Table & Mobile list action delegation (Edit / Delete)
+        ['holdingsTableBody', 'holdingsMobileList'].forEach(function (containerId) {
+          const el = document.getElementById(containerId);
+          if (!el) return;
+          el.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-action');
+            const id = btn.getAttribute('data-id');
+            if (action === 'edit') openHoldingModal(id);
+            if (action === 'delete') openDeleteModal(id);
+          });
+        });
+
+        // Add / Edit Modal events
+        document.getElementById('btnOpenAdd').addEventListener('click', function () { openHoldingModal(null); });
+        document.getElementById('btnCloseHoldingModal').addEventListener('click', closeHoldingModal);
+        document.getElementById('btnCancelHolding').addEventListener('click', closeHoldingModal);
+
+        document.getElementById('btnTypeStock').addEventListener('click', function () {
+          setModalAssetType('stock');
+          document.getElementById('fieldAccount').value = 'Webull';
+        });
+        document.getElementById('btnTypeCrypto').addEventListener('click', function () {
+          setModalAssetType('crypto');
+          document.getElementById('fieldAccount').value = 'Coinbase';
+        });
+
+        document.getElementById('presetChips').addEventListener('click', function (e) {
+          const btn = e.target.closest('button[data-preset]');
+          if (!btn) return;
+          const sym = btn.getAttribute('data-preset');
+          const type = document.getElementById('fieldType').value;
+          const found = (PRESET_CATALOG[type] || []).find(function (p) { return p.symbol === sym; });
+          if (found) {
+            document.getElementById('fieldSymbol').value = found.symbol;
+            document.getElementById('fieldName').value = found.name;
+            document.getElementById('fieldCurrentPrice').value = found.price;
+            if (!document.getElementById('fieldAvgCost').value) {
+              document.getElementById('fieldAvgCost').value = found.price;
+            }
+            updateModalPreview();
+          }
+        });
+
+        ['fieldQty', 'fieldAvgCost', 'fieldCurrentPrice'].forEach(function (id) {
+          document.getElementById(id).addEventListener('input', updateModalPreview);
+        });
+
+        document.getElementById('holdingForm').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const errEl = document.getElementById('formErrorMsg');
+          const id = document.getElementById('fieldId').value;
+          const type = document.getElementById('fieldType').value;
+          const symbol = document.getElementById('fieldSymbol').value.trim().toUpperCase();
+          const name = document.getElementById('fieldName').value.trim() || symbol;
+          const account = document.getElementById('fieldAccount').value;
+          const qty = parseFloat(document.getElementById('fieldQty').value);
+          const avgCost = parseFloat(document.getElementById('fieldAvgCost').value);
+          const currentPrice = parseFloat(document.getElementById('fieldCurrentPrice').value);
+
+          if (!symbol) {
+            errEl.textContent = '티커를 입력해 주세요.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (!Number.isFinite(qty) || qty <= 0) {
+            errEl.textContent = '보유 수량은 0보다 커야 합니다.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (!Number.isFinite(avgCost) || avgCost < 0 || !Number.isFinite(currentPrice) || currentPrice <= 0) {
+            errEl.textContent = '평단가와 기준 현재가를 올바르게 입력해 주세요.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+
+          if (id) {
+            const idx = state.holdings.findIndex(function (h) { return h.id === id; });
+            if (idx !== -1) {
+              state.holdings[idx] = {
+                id: id,
+                symbol: symbol,
+                name: name,
+                type: type,
+                account: account,
+                qty: qty,
+                avgCost: avgCost,
+                price: currentPrice,
+                prevClose: state.holdings[idx].prevClose || currentPrice
+              };
+            }
+            showToast(symbol + ' 보유 내역을 수정했습니다.');
+          } else {
+            const presetMatch = (PRESET_CATALOG[type] || []).find(function (p) { return p.symbol === symbol; });
+            state.holdings.push({
+              id: 'h-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+              symbol: symbol,
+              name: name,
+              type: type,
+              account: account,
+              qty: qty,
+              avgCost: avgCost,
+              price: currentPrice,
+              prevClose: presetMatch ? presetMatch.prevClose : currentPrice
+            });
+            showToast(symbol + ' 종목을 포트폴리오에 추가했습니다.');
+          }
+
+          saveState(true);
+          closeHoldingModal();
+          renderAll(true);
+          if (type === 'crypto' || state.finnhubKey) pollLiveApis();
+        });
+
+        // Settings Modal
+        document.getElementById('btnOpenSettings').addEventListener('click', openSettingsModal);
+        document.getElementById('cloudSyncBadge').addEventListener('click', function () {
+          if (state.githubToken && state.gistId) {
+            pullFromGist(true).then(function () { showToast('클라우드 동기화를 확인했습니다.'); });
+          } else {
+            openSettingsModal();
+          }
+        });
+        document.getElementById('btnSyncGistNow').addEventListener('click', async function () {
+          state.githubToken = document.getElementById('inputGithubToken').value.trim();
+          state.gistId = document.getElementById('inputGistId').value.trim();
+          if (!state.githubToken) {
+            setGistModalStatus('GitHub Token을 먼저 입력해 주세요.', true);
+            return;
+          }
+          saveState(false);
+          if (!state.gistId) {
+            setGistModalStatus('새 비공개 Gist 클라우드를 생성하는 중...', null);
+            await createNewGist();
+          } else {
+            setGistModalStatus('클라우드와 동기화하는 중...', null);
+            await pullFromGist(false);
+          }
+        });
+        document.getElementById('btnCopyGistId').addEventListener('click', function () {
+          const val = document.getElementById('inputGistId').value.trim();
+          if (!val) {
+            setGistModalStatus('먼저 [지금 동기화]를 눌러 Gist ID를 생성해 주세요.', true);
+            return;
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(function () {
+              showToast('Gist ID를 복사했습니다.');
+            }).catch(function () {
+              showToast('Gist ID 칸에서 직접 복사해 주세요.', 'error');
+            });
+          } else {
+            const inp = document.getElementById('inputGistId');
+            inp.select();
+            try { document.execCommand('copy'); showToast('Gist ID를 복사했습니다.'); } catch (e) {}
+          }
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && state.githubToken && state.gistId) {
+            pullFromGist(true);
+            pollLiveApis();
+          }
+        });
+        document.getElementById('btnTestFinnhub').addEventListener('click', async function () {
+          const key = document.getElementById('inputFinnhubKey').value.trim();
+          const statusEl = document.getElementById('finnhubTestStatus');
+          statusEl.classList.remove('hidden', 'bg-emerald-500/15', 'text-emerald-300', 'bg-rose-500/15', 'text-rose-300', 'bg-slate-800', 'text-slate-300');
+          if (!key) {
+            statusEl.classList.add('bg-rose-500/15', 'text-rose-300');
+            statusEl.textContent = 'Finnhub API 키를 먼저 입력해 주세요.';
+            return;
+          }
+          statusEl.classList.add('bg-slate-800', 'text-slate-300');
+          statusEl.textContent = 'BOX 실시간 시세로 Finnhub 연결을 확인 중...';
+          try {
+            const res = await fetch('https://finnhub.io/api/v1/quote?symbol=BOX&token=' + encodeURIComponent(key), { cache: 'no-store' });
+            if (res.ok) {
+              const q = await res.json();
+              if (q && typeof q.c === 'number' && q.c > 0) {
+                statusEl.classList.remove('bg-slate-800', 'text-slate-300');
+                statusEl.classList.add('bg-emerald-500/15', 'text-emerald-300');
+                statusEl.textContent = '연결 성공! BOX 현재가 $' + q.c.toFixed(2) + ' (전일 종가 $' + (q.pc || 0).toFixed(2) + ')';
+              } else {
+                statusEl.classList.remove('bg-slate-800', 'text-slate-300');
+                statusEl.classList.add('bg-rose-500/15', 'text-rose-300');
+                statusEl.textContent = '응답은 왔지만 시세(c)가 0입니다. 키 상태나 종목 티커를 확인해 주세요.';
+              }
+            } else {
+              statusEl.classList.remove('bg-slate-800', 'text-slate-300');
+              statusEl.classList.add('bg-rose-500/15', 'text-rose-300');
+              statusEl.textContent = '인증/호출 실패 (HTTP ' + res.status + ') — Finnhub 키 오타나 이메일 미인증 여부를 확인해 주세요.';
+            }
+          } catch (err) {
+            statusEl.classList.remove('bg-slate-800', 'text-slate-300');
+            statusEl.classList.add('bg-rose-500/15', 'text-rose-300');
+            statusEl.textContent = '네트워크 또는 브라우저 차단으로 Finnhub 서버에 연결하지 못했습니다.';
+          }
+        });
+        document.getElementById('btnCloseSettings').addEventListener('click', closeSettingsModal);
+        document.getElementById('btnCancelSettings').addEventListener('click', closeSettingsModal);
+
+        document.getElementById('settingsForm').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const key = document.getElementById('inputFinnhubKey').value.trim();
+          const fx = parseFloat(document.getElementById('inputFxRate').value);
+          const speed = parseInt(document.getElementById('inputTickSpeed').value, 10);
+
+          const ghToken = document.getElementById('inputGithubToken').value.trim();
+          const gid = document.getElementById('inputGistId').value.trim();
+          state.finnhubKey = key;
+          state.githubToken = ghToken;
+          state.gistId = gid;
+          if (Number.isFinite(fx) && fx > 0) state.fxRate = fx;
+          if (Number.isFinite(speed) && speed >= 1000) state.tickSpeed = speed;
+          state.allowOffHoursSim = !!document.getElementById('inputAllowOffHoursSim').checked;
+
+          saveState(false);
+          updateCloudBadge();
+          closeSettingsModal();
+          startIntervals();
+          pollLiveApis();
+          if (state.githubToken) {
+            if (state.gistId) pullFromGist(true);
+            else createNewGist();
+          }
+          renderAll(false);
+          showToast('설정이 저장되었습니다.');
+        });
+
+        document.getElementById('btnResetSample').addEventListener('click', function () {
+          state.holdings = JSON.parse(JSON.stringify(DEFAULT_HOLDINGS));
+          state.fxRate = DEFAULT_FX_RATE;
+          state.equityHistory = [];
+          state.sessionStartVal = 0;
+          saveState(true);
+          closeSettingsModal();
+          renderAll(true);
+          showToast('내 기본 포트폴리오로 초기화했습니다.');
+        });
+
+        // Transfer (Import / Export) Modal
+        document.getElementById('btnOpenTransfer').addEventListener('click', openTransferModal);
+        document.getElementById('btnCloseTransfer').addEventListener('click', closeTransferModal);
+        document.getElementById('btnCancelTransfer').addEventListener('click', closeTransferModal);
+
+        document.getElementById('btnCopyJson').addEventListener('click', function () {
+          const text = JSON.stringify(state.holdings, null, 2);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              showToast('포트폴리오 JSON을 클립보드에 복사했습니다.');
+            }).catch(function () {
+              fallbackCopy(text);
+            });
+          } else {
+            fallbackCopy(text);
+          }
+        });
+
+        function fallbackCopy(text) {
+          const ta = document.getElementById('importJsonArea');
+          ta.value = text;
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('포트폴리오 JSON을 복사했습니다.');
+          } catch (e) {
+            showToast('텍스트 영역에서 직접 복사해 주세요.', 'error');
+          }
+        }
+
+        document.getElementById('btnDownloadCsv').addEventListener('click', function () {
+          const header = ['Symbol', 'Name', 'Type', 'Account', 'Quantity', 'AvgCostUSD', 'CurrentPriceUSD'];
+          const rows = state.holdings.map(function (h) {
+            return [h.symbol, '"' + (h.name || '').replace(/"/g, '""') + '"', h.type, h.account, h.qty, h.avgCost, h.price.toFixed(4)].join(',');
+          });
+          const csv = [header.join(',')].concat(rows).join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'pulsefolio_holdings.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('CSV 파일을 다운로드했습니다.');
+        });
+
+        document.getElementById('btnApplyImport').addEventListener('click', function () {
+          const raw = document.getElementById('importJsonArea').value.trim();
+          const errEl = document.getElementById('importErrorMsg');
+          try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed) || parsed.length === 0) {
+              throw new Error('배열 형식의 종목 데이터가 필요합니다.');
+            }
+            const cleaned = parsed.map(function (item, idx) {
+              if (!item.symbol || !Number.isFinite(Number(item.qty))) {
+                throw new Error((idx + 1) + '번째 항목의 symbol 또는 qty가 올바르지 않습니다.');
+              }
+              return {
+                id: item.id || ('h-imp-' + Date.now() + '-' + idx),
+                symbol: String(item.symbol).toUpperCase(),
+                name: String(item.name || item.symbol),
+                type: item.type === 'crypto' ? 'crypto' : 'stock',
+                account: String(item.account || '기타'),
+                qty: Number(item.qty),
+                avgCost: Number(item.avgCost) || 0,
+                price: Number(item.price) || Number(item.avgCost) || 1,
+                prevClose: Number(item.prevClose) || Number(item.price) || 1
+              };
+            });
+            state.holdings = cleaned;
+            state.equityHistory = [];
+            state.sessionStartVal = 0;
+            saveState(true);
+            closeTransferModal();
+            renderAll(true);
+            pollLiveApis();
+            showToast(cleaned.length + '개 종목을 불러왔습니다.');
+          } catch (err) {
+            errEl.textContent = 'JSON 형식 오류: ' + err.message;
+            errEl.classList.remove('hidden');
+          }
+        });
+
+        // Delete Modal
+        document.getElementById('btnCancelDelete').addEventListener('click', closeDeleteModal);
+        document.getElementById('btnConfirmDelete').addEventListener('click', function () {
+          if (!pendingDeleteId) return;
+          const target = state.holdings.find(function (h) { return h.id === pendingDeleteId; });
+          state.holdings = state.holdings.filter(function (h) { return h.id !== pendingDeleteId; });
+          saveState(true);
+          closeDeleteModal();
+          renderAll(true);
+          if (target) showToast(target.symbol + ' 종목을 삭제했습니다.');
+        });
+      }
+
+      // Initialize
+      function init() {
+        loadState();
+        if (state.currency === 'KRW') {
+          document.getElementById('btnCurrKRW').className = 'rounded-md bg-indigo-600 px-2.5 py-1.5 text-white transition';
+          document.getElementById('btnCurrUSD').className = 'rounded-md px-2.5 py-1.5 text-slate-400 hover:text-white transition';
+        }
+        bindEvents();
+        updateFeedStatusLabel();
+        updateCloudBadge();
+        renderAll(true);
+        if (window.lucide) window.lucide.createIcons();
+        if (state.githubToken && state.gistId) pullFromGist(true);
+        pollLiveApis();
+        startIntervals();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
